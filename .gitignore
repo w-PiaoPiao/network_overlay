@@ -11,6 +11,12 @@ __pycache__/
 
 # Runtime config (local machine data)
 overlay_config.json
+overlay_config.json.bak
+overlay_config.json.tmp
+
+# Diagnostic log
+overlay_log.txt
+overlay_log.txt.old
 
 # Build artifacts
 dist/

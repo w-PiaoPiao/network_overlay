@@ -6,8 +6,9 @@ Network Status Overlay — 屏幕网络状态悬浮窗
     锁图标仍可点击解锁
   - 系统托盘图标：左键切换锁定，右键弹出菜单（锁定穿透时的备用操作入口）
   - 右键菜单切换锁定/解锁、透明度、字号、刷新间隔
-  - 位置和状态自动保存到同目录 overlay_config.json
+  - 位置和状态原子化保存到同目录 overlay_config.json（自动留 .bak 备份，损坏自动回退）
   - 滚轮调整透明度
+  - 异常与崩溃自动记录到 overlay_log.txt 诊断日志（右键菜单可一键打开）
   - 完全静默，无任何控制台窗口闪现
 
 使用方式:
@@ -29,13 +30,71 @@ import ctypes
 import ctypes.wintypes
 import atexit
 import threading
+import time
+import traceback
+import faulthandler
 import winreg
 
 # ── 路径 ──────────────────────────────────────────────
 SCRIPT_DIR = os.path.dirname(os.path.abspath(sys.argv[0]))
 CONFIG_PATH = os.path.join(SCRIPT_DIR, "overlay_config.json")
+CONFIG_BAK_PATH = CONFIG_PATH + ".bak"
 LOCK_PATH = os.path.join(SCRIPT_DIR, ".overlay.lock")
 APP_NAME = "NetworkOverlay"
+APP_VERSION = "v1.3.0"
+LOG_PATH = os.path.join(SCRIPT_DIR, "overlay_log.txt")
+
+
+# ── 诊断日志 ──────────────────────────────────────────
+# pythonw 无控制台：print/异常栈全都不可见，崩溃无声无息。两层兜底：
+#   1) faulthandler —— 致命错误（原生崩溃/GIL 错乱等）直接把调用栈写进日志；
+#   2) _diag_log   —— 关键吞异常点主动记录，便于事后排查。
+# 日志超过上限先轮换为 .old；单轮运行内再超限则停写，绝不影响主功能。
+
+_LOG_MAX_BYTES = 512 * 1024
+_LOG_FILE = None       # 由 _init_logging 在入口赋值；保持引用防止被 GC 关闭
+_LOG_DISABLED = False
+_LOG_LOCK = threading.Lock()
+
+
+def _init_logging():
+    """入口处调用：轮换超大日志、以追加模式打开日志文件并启用 faulthandler"""
+    global _LOG_FILE
+    try:
+        if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > _LOG_MAX_BYTES:
+            try:
+                if os.path.exists(LOG_PATH + ".old"):
+                    os.remove(LOG_PATH + ".old")
+            except OSError:
+                pass
+            try:
+                os.replace(LOG_PATH, LOG_PATH + ".old")
+            except OSError:
+                pass
+        _LOG_FILE = open(LOG_PATH, "a", encoding="utf-8", buffering=1)  # 行缓冲，崩溃前已落盘
+    except Exception:
+        _LOG_FILE = None
+        return
+    try:
+        faulthandler.enable(_LOG_FILE)
+    except Exception:
+        pass
+
+
+def _diag_log(msg):
+    """追加一条诊断日志。自身任何失败都静默放弃——日志绝不能反噬主功能。"""
+    global _LOG_DISABLED
+    f = _LOG_FILE
+    if f is None or _LOG_DISABLED:
+        return
+    try:
+        with _LOG_LOCK:
+            if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > _LOG_MAX_BYTES:
+                _LOG_DISABLED = True  # 本轮停写，防止持续失败把磁盘撑爆
+                return
+            f.write(time.strftime("[%Y-%m-%d %H:%M:%S] ") + msg.rstrip() + "\n")
+    except Exception:
+        _LOG_DISABLED = True
 
 
 # ── 单实例锁 ──────────────────────────────────────────
@@ -50,12 +109,14 @@ _MUTEX_HANDLE = None
 def acquire_lock():
     """使用 Windows Mutex 防止多实例运行。返回 True 表示成功获取锁。"""
     global _MUTEX_HANDLE
-    kernel32 = ctypes.windll.kernel32
+    # use_last_error=True + ctypes.get_last_error()：确保读到的是
+    # CreateMutexW 自己的错误码，不会被中间其他 ctypes 调用覆盖
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     mutex_name = "Global\\NetworkOverlay_SingleInstance"
 
     # 创建命名 Mutex；如果已存在则打开它
     _MUTEX_HANDLE = kernel32.CreateMutexW(None, False, mutex_name)
-    last_error = kernel32.GetLastError()
+    last_error = ctypes.get_last_error()
 
     ERROR_ALREADY_EXISTS = 183
     if last_error == ERROR_ALREADY_EXISTS:
@@ -69,6 +130,7 @@ def acquire_lock():
 
     if not _MUTEX_HANDLE:
         # Mutex 创建失败，回退到文件锁
+        _diag_log(f"Mutex 创建失败 (GetLastError={last_error})，回退到文件锁")
         return _acquire_file_lock()
 
     # Mutex 获取成功，更新锁文件（用于错误提示中的 PID 信息）
@@ -446,6 +508,7 @@ def _query_network():
 _NET_CACHE = ("检测中...", False, None, 0)  # (display_text, is_wifi, ssid, signal)
 _NET_LOCK = threading.Lock()
 _NET_STOP = threading.Event()
+_NET_WAKE = threading.Event()   # 刷新间隔变更/退出时唤醒采样线程，不必等完当前等待周期
 _NET_THREAD = None
 _NET_INTERVAL = 1
 _NET_INTERVAL_LOCK = threading.Lock()
@@ -459,10 +522,17 @@ def _sampler_loop():
             data = _query_network()
             display_text, is_wifi, ssid, signal = _parse_network_data(data)
         except Exception:
+            _diag_log("网络采样异常\n" + traceback.format_exc())
             display_text, is_wifi, ssid, signal = ("无网络连接", False, None, 0)
         with _NET_LOCK:
             _NET_CACHE = (display_text, is_wifi, ssid, signal)
-        _NET_STOP.wait(_get_sampling_interval())
+        # 等待 min(间隔, 下次唤醒)：改间隔（_set_sampling_interval）或退出
+        # （_stop_network_worker）都会 set _NET_WAKE 提前打断这里的等待
+        woken = _NET_WAKE.wait(_get_sampling_interval())
+        if _NET_STOP.is_set():
+            break
+        if woken:
+            _NET_WAKE.clear()
 
 
 def _ensure_sampler():
@@ -476,10 +546,12 @@ def _ensure_sampler():
 
 
 def _set_sampling_interval(sec):
-    """更新后台采样线程的间隔（秒）"""
+    """更新后台采样线程的间隔（秒），并唤醒线程让新间隔立即生效。
+    （否则从 10 秒档改小时，最长要等完当前这一轮等待才生效）"""
     global _NET_INTERVAL
     with _NET_INTERVAL_LOCK:
         _NET_INTERVAL = sec
+    _NET_WAKE.set()
 
 
 def _get_sampling_interval():
@@ -512,6 +584,7 @@ def get_network_status():
 def _stop_network_worker():
     """停止后台采样线程"""
     _NET_STOP.set()
+    _NET_WAKE.set()  # 打断进行中的 wait，让线程尽快退出
 
 
 atexit.register(_stop_network_worker)
@@ -529,13 +602,22 @@ def load_config():
         "auto_start": False,
         "wifi_categories": {},  # SSID → "green" | "red"，新 WiFi 默认 "red"
     }
-    try:
-        if os.path.exists(CONFIG_PATH):
-            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            defaults.update(data)
-    except Exception:
-        pass
+    # 主配置损坏/缺失时回退读取 .bak（save_config 每次保存都会留一份上一代配置）
+    data = None
+    for path in (CONFIG_PATH, CONFIG_BAK_PATH):
+        raw = None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except FileNotFoundError:
+            pass
+        except Exception:
+            _diag_log(f"配置文件解析失败: {path}\n" + traceback.format_exc())
+        if isinstance(raw, dict):
+            data = raw
+            break
+    if data is not None:
+        defaults.update(data)
 
     # ── 归一化 / 容错：防止损坏、缺省或超范围配置导致异常行为 ──
     # refresh_interval ∈ {1, 2, 3, 5, 10}
@@ -569,11 +651,25 @@ def load_config():
 
 
 def save_config(cfg):
+    """原子化保存配置：先写 .tmp 再 os.replace 原子替换——进程中途被杀最多
+    留下一个残留 .tmp，不会损坏正式配置；替换前把当前配置复制为 .bak，
+    配合 load_config 的回退读取，位置/WiFi 分类不再因写入中断而整体丢失。"""
     try:
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        tmp_path = CONFIG_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            with open(CONFIG_PATH, "rb") as src:
+                prev = src.read()
+            with open(CONFIG_BAK_PATH, "wb") as dst:
+                dst.write(prev)
+        except OSError:
+            pass  # 首次保存尚无旧配置
+        os.replace(tmp_path, CONFIG_PATH)
     except Exception:
-        pass
+        _diag_log("保存配置失败\n" + traceback.format_exc())
 
 
 # ── 颜色主题 ──────────────────────────────────────────
@@ -685,7 +781,7 @@ def set_auto_start(enable):
                 pass
         winreg.CloseKey(key)
     except Exception:
-        pass
+        _diag_log("设置开机自启失败\n" + traceback.format_exc())
 
 
 def is_auto_start_enabled():
@@ -881,6 +977,7 @@ class NetworkOverlay:
         self._exiting = False
         self._mgmt_window = None  # WiFi 管理窗口引用
         self._refresh_job = None  # 当前刷新定时器 id（防止定时器叠加）
+        self._opacity_save_job = None  # 滚轮调透明度的防抖保存定时器 id
         self._first_run = self.config.get("x") is None  # 首次运行（无位置记录）
         self._last_status = ("检测中...", False, None, 0)  # 最近一次网络状态
         self._click_through = False  # 锁定时选择性穿透标志
@@ -1022,6 +1119,7 @@ class NetworkOverlay:
         self.context_menu.add_separator()
         self.context_menu.add_command(label="🔄 手动刷新", command=self._refresh_network)
         self.context_menu.add_command(label="📋 管理 WiFi 分类", command=self._open_wifi_manager)
+        self.context_menu.add_command(label="📄 打开诊断日志", command=self._open_diag_log)
         self.context_menu.add_checkbutton(
             label="☑ 开机自动启动", variable=self.auto_start_var,
             command=self._toggle_auto_start)
@@ -1147,6 +1245,7 @@ class NetworkOverlay:
             self._drain_tray_events()  # 启动托盘事件轮询（wndproc 只入队，这里在 Tk 循环中执行）
         except Exception:
             self._tray_nid = None
+            _diag_log("托盘初始化失败\n" + traceback.format_exc())
 
     def _install_wndproc(self):
         """子类化根窗口过程，用于：
@@ -1168,6 +1267,7 @@ class NetworkOverlay:
                 self._old_wndproc = None
         except Exception:
             self._old_wndproc = None
+            _diag_log("窗口过程子类化失败\n" + traceback.format_exc())
 
     def _tray_wndproc(self, hwnd, msg, wparam, lparam):
         """窗口过程：拦截托盘回调与锁定时的选择性命中测试，其余透传原过程
@@ -1367,26 +1467,50 @@ class NetworkOverlay:
         except Exception:
             pass
 
-    def _set_initial_position(self):
-        # 使用虚拟屏幕范围，支持副屏在主屏左侧/上方（坐标为负值）的场景
+    def _virtual_screen_bounds(self):
+        """虚拟桌面范围，支持副屏在主屏左侧/上方（坐标为负值）的场景"""
         try:
-            vx = user32.GetSystemMetrics(76)  # SM_XVIRTUALSCREEN
-            vy = user32.GetSystemMetrics(77)  # SM_YVIRTUALSCREEN
-            vw = user32.GetSystemMetrics(78)  # SM_CXVIRTUALSCREEN
-            vh = user32.GetSystemMetrics(79)  # SM_CYVIRTUALSCREEN
+            return (user32.GetSystemMetrics(76),   # SM_XVIRTUALSCREEN
+                    user32.GetSystemMetrics(77),   # SM_YVIRTUALSCREEN
+                    user32.GetSystemMetrics(78),   # SM_CXVIRTUALSCREEN
+                    user32.GetSystemMetrics(79))   # SM_CYVIRTUALSCREEN
         except Exception:
-            vx, vy, vw, vh = 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+            return (0, 0,
+                    self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+
+    @staticmethod
+    def _clamp_pos(x, y, bounds):
+        """把坐标夹回虚拟屏幕可见范围（允许负坐标，预留窗口自身宽度/高度余量）"""
+        vx, vy, vw, vh = bounds
+        return (max(vx, min(x, vx + vw - 240)),
+                max(vy, min(y, vy + vh - 40)))
+
+    def _set_initial_position(self):
         x = self.config.get("x")
         y = self.config.get("y")
         if x is not None and y is not None:
-            # 允许负坐标，但仍在虚拟屏幕边界内
-            x = max(vx, min(x, vx + vw - 240))
-            y = max(vy, min(y, vy + vh - 40))
+            x, y = self._clamp_pos(x, y, self._virtual_screen_bounds())
         else:
             # 默认放主屏右上角
             x = self.root.winfo_screenwidth() - 260
             y = 20
         self.root.geometry(f"+{x}+{y}")
+
+    def _ensure_on_screen(self):
+        """显示器热插拔/分辨率变更后把悬浮窗夹回可见范围。
+        随刷新循环每秒检查一次（开销仅几次整数比较），只在真正越界时移动；
+        拖动过程中不干预，避免与拖动逻辑互相抢位置。"""
+        if self._drag_data["dragging"]:
+            return
+        try:
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+            nx, ny = self._clamp_pos(x, y, self._virtual_screen_bounds())
+            if (nx, ny) != (x, y):
+                self.root.geometry(f"+{nx}+{ny}")
+                self._save_position()
+                _diag_log(f"窗口超出虚拟屏幕，已自动归位: ({x}, {y}) -> ({nx}, {ny})")
+        except Exception:
+            pass
 
     def _save_position(self):
         try:
@@ -1458,7 +1582,21 @@ class NetworkOverlay:
     def _on_scroll(self, event):
         delta = 0.03 if event.delta > 0 else -0.03
         new_val = round(self.config["opacity"] + delta, 2)
-        self._set_opacity(max(0.2, min(1.0, new_val)))
+        # 滚动是连续动作：透明度立即生效，落盘则防抖（停手 400ms 后写一次），
+        # 避免连续滚动时每格都重写一次配置文件
+        self._set_opacity(max(0.2, min(1.0, new_val)), defer_save=True)
+
+    def _schedule_opacity_save(self):
+        if self._opacity_save_job is not None:
+            try:
+                self.root.after_cancel(self._opacity_save_job)
+            except Exception:
+                pass
+        self._opacity_save_job = self.root.after(400, self._flush_opacity_save)
+
+    def _flush_opacity_save(self):
+        self._opacity_save_job = None
+        save_config(self.config)
 
     def _show_context_menu(self, event):
         self._popup_menu(self.context_menu)
@@ -1490,6 +1628,20 @@ class NetworkOverlay:
         return f"{detail}\n{lock} · 每 {interval}s 刷新 · 滚轮调透明度"
 
     # ── 功能 ─────────────────────────────────────
+    def _open_diag_log(self):
+        """右键菜单「打开诊断日志」：用系统默认编辑器查看 overlay_log.txt"""
+        try:
+            if not os.path.exists(LOG_PATH):
+                _diag_log("手动查看日志（此前无记录，说明尚未遇到可记录的问题）")
+            os.startfile(LOG_PATH)
+        except Exception as exc:
+            _diag_log(f"打开诊断日志失败: {exc!r}")
+            try:
+                user32.MessageBoxW(0, f"无法打开日志文件：\n{LOG_PATH}",
+                                   APP_NAME, 0x40)
+            except Exception:
+                pass
+
     def _toggle_lock(self):
         self.config["locked"] = not self.config["locked"]
         self._sync_lock_visuals()
@@ -1527,11 +1679,14 @@ class NetworkOverlay:
         except Exception:
             pass
 
-    def _set_opacity(self, val):
+    def _set_opacity(self, val, defer_save=False):
         self.config["opacity"] = val
         self.opacity_var.set(val)
         self.root.wm_attributes("-alpha", val)
-        save_config(self.config)
+        if defer_save:
+            self._schedule_opacity_save()
+        else:
+            save_config(self.config)
 
     def _set_font_size(self, size):
         self.config["font_size"] = size
@@ -1607,8 +1762,9 @@ class NetworkOverlay:
             draw_signal_icon(self.signal_canvas, icon_type, signal, icon_color)
             self._resize_to_content()
             self._update_tray(text, is_wifi, ssid)
+            self._ensure_on_screen()
         except Exception:
-            pass  # 静默处理刷新错误，不影响定时器继续
+            _diag_log("刷新网络状态失败\n" + traceback.format_exc())
         self._schedule_refresh()
 
     # ── WiFi 分类管理 ──────────────────────────
@@ -1819,7 +1975,15 @@ class NetworkOverlay:
     def _quit(self):
         """退出程序 - 保存配置、释放锁、停止后台进程、销毁窗口"""
         self._exiting = True
+        # 取消未落盘的透明度防抖定时器（下面的 _save_position 已携带最新值一并保存）
+        if self._opacity_save_job is not None:
+            try:
+                self.root.after_cancel(self._opacity_save_job)
+            except Exception:
+                pass
+            self._opacity_save_job = None
         self._save_position()
+        _diag_log(f"{APP_NAME} 正常退出")
         # 关闭 WiFi 管理窗口
         if self._mgmt_window is not None:
             try:
@@ -1841,7 +2005,7 @@ class NetworkOverlay:
 
 # ── 入口 ──────────────────────────────────────────────
 if __name__ == "__main__":
-    # 单实例检测（使用锁文件，比 FindWindowW 更可靠）
+    # 单实例检测（Windows 命名互斥量为主，锁文件仅为提示信息兼容）
     if not acquire_lock():
         try:
             user32.MessageBoxW(0,
@@ -1855,5 +2019,8 @@ if __name__ == "__main__":
         sys.exit(0)
 
     _enable_dpi_awareness()
+    _init_logging()
+    _diag_log(f"===== {APP_NAME} {APP_VERSION} 启动 · "
+              f"Python {sys.version.split()[0]} · pid={os.getpid()} =====")
     app = NetworkOverlay()
     app.run()
