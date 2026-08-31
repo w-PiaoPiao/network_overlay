@@ -9,6 +9,7 @@ Network Status Overlay — 屏幕网络状态悬浮窗
   - 位置和状态原子化保存到同目录 overlay_config.json（自动留 .bak 备份，损坏自动回退）
   - 滚轮调整透明度
   - 异常与崩溃自动记录到 overlay_log.txt 诊断日志（右键菜单可一键打开）
+  - 多语种界面（简体中文 / 繁體中文 / English），右键菜单「🌐 语言」即时切换并自动保存
   - 完全静默，无任何控制台窗口闪现
 
 使用方式:
@@ -41,8 +42,198 @@ CONFIG_PATH = os.path.join(SCRIPT_DIR, "overlay_config.json")
 CONFIG_BAK_PATH = CONFIG_PATH + ".bak"
 LOCK_PATH = os.path.join(SCRIPT_DIR, ".overlay.lock")
 APP_NAME = "NetworkOverlay"
-APP_VERSION = "v1.3.0"
+APP_VERSION = "v1.4.0"
 LOG_PATH = os.path.join(SCRIPT_DIR, "overlay_log.txt")
+
+
+# ── 多语种 (i18n) ─────────────────────────────────────
+# 支持 简体中文(zh-CN) / 繁體中文(zh-TW) / English(en) 三种界面语言。
+# 语言设置持久化在 overlay_config.json 的 "language" 字段；右键菜单
+# 「🌐 语言」可即时切换（无需重启），全部界面文案随切换更新。
+
+LANGUAGES = ("zh-CN", "zh-TW", "en")
+
+# 各语言对应的推荐界面字体（避免繁体/英文继续用雅黑导致观感不佳）
+LANG_FONTS = {
+    "zh-CN": "Microsoft YaHei UI",     # 简体中文默认字体
+    "zh-TW": "Microsoft JhengHei UI",  # 繁體中文（正体）默认字体
+    "en": "Segoe UI",                  # 英文默认字体
+}
+
+TRANSLATIONS = {
+    "zh-CN": {
+        "menu.toggleLock": "🔓 切换锁定 / 解锁",
+        "menu.opacity": "🔅 透明度",
+        "menu.opacityDefault": "75% (默认)",
+        "menu.fontSize": "🔤 字号",
+        "menu.refreshInterval": "⏱ 刷新间隔",
+        "menu.refresh.sec": "{n} 秒",
+        "menu.manualRefresh": "🔄 手动刷新",
+        "menu.manageWifi": "📋 管理 WiFi 分类",
+        "menu.openLog": "📄 打开诊断日志",
+        "menu.autoStart": "☑ 开机自动启动",
+        "menu.language": "🌐 语言",
+        "menu.resetPos": "📍 重置位置到右上角",
+        "menu.quit": "❌ 退出",
+        "menu.confirmQuit": "✔ 确认退出",
+        "menu.cancel": "✕ 取消",
+        "menu.quitTray": "❌ 退出 NetworkOverlay",
+        "menu.fullMenu": "☰ 完整设置菜单…",
+        "lang.zh-CN": "简体中文",
+        "lang.zh-TW": "繁體中文",
+        "lang.en": "English",
+        "status.detecting": "检测中...",
+        "status.none": "无网络连接",
+        "app.trayTip": "网络状态悬浮窗",
+        "tray.locked": "已锁定",
+        "tray.unlocked": "未锁定",
+        "tooltip.wifi": "WiFi：{name} · 信号 {signal}%",
+        "tooltip.other": "有线/其他：{name}",
+        "tooltip.locked": "已锁定（其余穿透，点击 🔒 解锁）",
+        "tooltip.unlocked": "未锁定（点击 🔒 锁定）",
+        "tooltip.refreshInfo": "每 {n}s 刷新 · 滚轮调透明度",
+        "firstRun.hint": "左键拖动移动 · 右键打开菜单 · 滚轮调透明度\n"
+                         "点击 🔒 锁定后鼠标穿透，再次点击 🔒 即可解锁 / 弹出菜单",
+        "log.openFail": "无法打开日志文件：\n{path}",
+        "wifiMgr.title": "WiFi 分类管理",
+        "wifiMgr.hint": "✔ = 绿色类　　☐ = 红色类（默认）",
+        "wifiMgr.current": "当前连接：{ssid}",
+        "wifiMgr.noWifi": "当前无 WiFi 连接",
+        "wifiMgr.empty": "暂无连接记录\n连接 WiFi 后会自动出现在这里",
+        "wifiMgr.close": "关 闭",
+        "singleInstance.msg": "网络悬浮窗已在运行中。\n"
+                              "请查看系统托盘区的悬浮窗图标（左键切换锁定，右键打开菜单）。\n"
+                              "如果在任务管理器中结束 NetworkOverlay 进程后仍无法启动，\n"
+                              "请删除程序目录下的 .overlay.lock 文件。",
+    },
+    "zh-TW": {
+        "menu.toggleLock": "🔓 切換鎖定 / 解鎖",
+        "menu.opacity": "🔅 透明度",
+        "menu.opacityDefault": "75% (預設)",
+        "menu.fontSize": "🔤 字型大小",
+        "menu.refreshInterval": "⏱ 重新整理間隔",
+        "menu.refresh.sec": "{n} 秒",
+        "menu.manualRefresh": "🔄 手動重新整理",
+        "menu.manageWifi": "📋 管理 WiFi 分類",
+        "menu.openLog": "📄 開啟診斷日誌",
+        "menu.autoStart": "☑ 開機自動啟動",
+        "menu.language": "🌐 語言",
+        "menu.resetPos": "📍 重設位置到右上角",
+        "menu.quit": "❌ 結束",
+        "menu.confirmQuit": "✔ 確認結束",
+        "menu.cancel": "✕ 取消",
+        "menu.quitTray": "❌ 結束 NetworkOverlay",
+        "menu.fullMenu": "☰ 完整設定選單…",
+        "lang.zh-CN": "简体中文",
+        "lang.zh-TW": "繁體中文",
+        "lang.en": "English",
+        "status.detecting": "偵測中...",
+        "status.none": "無網路連線",
+        "app.trayTip": "網路狀態懸浮窗",
+        "tray.locked": "已鎖定",
+        "tray.unlocked": "未鎖定",
+        "tooltip.wifi": "WiFi：{name} · 訊號 {signal}%",
+        "tooltip.other": "有線/其他：{name}",
+        "tooltip.locked": "已鎖定（其餘穿透，點按 🔒 解鎖）",
+        "tooltip.unlocked": "未鎖定（點按 🔒 鎖定）",
+        "tooltip.refreshInfo": "每 {n}s 重新整理 · 滾輪調整透明度",
+        "firstRun.hint": "左鍵拖曳移動 · 右鍵開啟選單 · 滾輪調整透明度\n"
+                         "點按 🔒 鎖定後滑鼠穿透，再次點按 🔒 即可解鎖 / 開啟選單",
+        "log.openFail": "無法開啟日誌檔：\n{path}",
+        "wifiMgr.title": "WiFi 分類管理",
+        "wifiMgr.hint": "✔ = 綠色類　　☐ = 紅色類（預設）",
+        "wifiMgr.current": "目前連線：{ssid}",
+        "wifiMgr.noWifi": "目前無 WiFi 連線",
+        "wifiMgr.empty": "尚無連線記錄\n連上 WiFi 後會自動出現在這裡",
+        "wifiMgr.close": "關 閉",
+        "singleInstance.msg": "網路懸浮窗已在執行中。\n"
+                              "請查看系統匣中的懸浮窗圖示（左鍵切換鎖定，右鍵開啟選單）。\n"
+                              "如果在工作管理員中結束 NetworkOverlay 程序後仍無法啟動，\n"
+                              "請刪除程式目錄下的 .overlay.lock 檔案。",
+    },
+    "en": {
+        "menu.toggleLock": "🔓 Toggle Lock / Unlock",
+        "menu.opacity": "🔅 Opacity",
+        "menu.opacityDefault": "75% (Default)",
+        "menu.fontSize": "🔤 Font Size",
+        "menu.refreshInterval": "⏱ Refresh Interval",
+        "menu.refresh.sec": "{n} sec",
+        "menu.manualRefresh": "🔄 Refresh Now",
+        "menu.manageWifi": "📋 Manage WiFi Categories",
+        "menu.openLog": "📄 Open Diagnostic Log",
+        "menu.autoStart": "☑ Start with Windows",
+        "menu.language": "🌐 Language",
+        "menu.resetPos": "📍 Reset Position to Top-Right",
+        "menu.quit": "❌ Quit",
+        "menu.confirmQuit": "✔ Confirm Quit",
+        "menu.cancel": "✕ Cancel",
+        "menu.quitTray": "❌ Quit NetworkOverlay",
+        "menu.fullMenu": "☰ Full Settings Menu…",
+        "lang.zh-CN": "简体中文",
+        "lang.zh-TW": "繁體中文",
+        "lang.en": "English",
+        "status.detecting": "Detecting...",
+        "status.none": "No network connection",
+        "app.trayTip": "Network Status Overlay",
+        "tray.locked": "Locked",
+        "tray.unlocked": "Unlocked",
+        "tooltip.wifi": "WiFi: {name} · Signal {signal}%",
+        "tooltip.other": "Wired/Other: {name}",
+        "tooltip.locked": "Locked (click-through on; click 🔒 to unlock)",
+        "tooltip.unlocked": "Unlocked (click 🔒 to lock)",
+        "tooltip.refreshInfo": "Refreshes every {n}s · scroll to adjust opacity",
+        "firstRun.hint": "Drag with left button to move · Right-click for menu · "
+                         "Scroll to adjust opacity\n"
+                         "Click 🔒 to enable click-through; click 🔒 again to unlock / open menu",
+        "log.openFail": "Cannot open log file:\n{path}",
+        "wifiMgr.title": "WiFi Category Management",
+        "wifiMgr.hint": "✔ = Green category　　☐ = Red category (default)",
+        "wifiMgr.current": "Current connection: {ssid}",
+        "wifiMgr.noWifi": "No WiFi connection",
+        "wifiMgr.empty": "No connection records yet\nWiFi connections will appear here automatically",
+        "wifiMgr.close": "Close",
+        "singleInstance.msg": "The network overlay is already running.\n"
+                              "Look for its icon in the system tray "
+                              "(left-click to toggle lock, right-click for menu).\n"
+                              "If it still won't start after ending the NetworkOverlay process "
+                              "in Task Manager,\n"
+                              "delete the .overlay.lock file in the program directory.",
+    },
+}
+
+_ACTIVE_LANG = "zh-CN"
+
+
+def set_active_lang(code):
+    """设置当前激活语言（供 t() 无参调用使用）"""
+    global _ACTIVE_LANG
+    if code in LANGUAGES:
+        _ACTIVE_LANG = code
+
+
+def t(key, lang=None, **kwargs):
+    """翻译：key 在当前语言表中取值，缺失时回退简体中文，再回退 key 本身。
+    kwargs 用于 {placeholder} 格式化。"""
+    lang = lang or _ACTIVE_LANG
+    table = TRANSLATIONS.get(lang) or TRANSLATIONS["zh-CN"]
+    text = table.get(key) or TRANSLATIONS["zh-CN"].get(key, key)
+    if kwargs:
+        try:
+            text = text.format(**kwargs)
+        except (KeyError, IndexError):
+            pass
+    return text
+
+
+def lang_font_family(lang=None):
+    """当前语言对应的字体族（英文用 Segoe UI，繁体用微软正黑体）"""
+    return LANG_FONTS.get(lang or _ACTIVE_LANG, LANG_FONTS["zh-CN"])
+
+
+def lang_font(size=9, weight="normal", lang=None):
+    """生成当前语言的 tk 字体元组：正常权重返回 (family, size)，粗体返回 (family, size, weight)"""
+    fam = lang_font_family(lang)
+    return (fam, size) if weight == "normal" else (fam, size, weight)
 
 
 # ── 诊断日志 ──────────────────────────────────────────
@@ -505,7 +696,7 @@ def _query_network():
 
 
 # ── 后台采样线程 ──────────────────────────────────────
-_NET_CACHE = ("检测中...", False, None, 0)  # (display_text, is_wifi, ssid, signal)
+_NET_CACHE = {"Type": None, "Name": "", "Signal": 0}  # 缓存原始网络数据，文案由 UI 按语言渲染
 _NET_LOCK = threading.Lock()
 _NET_STOP = threading.Event()
 _NET_WAKE = threading.Event()   # 刷新间隔变更/退出时唤醒采样线程，不必等完当前等待周期
@@ -515,17 +706,16 @@ _NET_INTERVAL_LOCK = threading.Lock()
 
 
 def _sampler_loop():
-    """后台线程：周期查询网络状态并更新缓存"""
+    """后台线程：周期查询网络状态并更新缓存（缓存原始数据，显示文本由 UI 按语言渲染）"""
     global _NET_CACHE
     while not _NET_STOP.is_set():
         try:
             data = _query_network()
-            display_text, is_wifi, ssid, signal = _parse_network_data(data)
         except Exception:
             _diag_log("网络采样异常\n" + traceback.format_exc())
-            display_text, is_wifi, ssid, signal = ("无网络连接", False, None, 0)
+            data = {"Type": "none", "Name": "", "Signal": 0}
         with _NET_LOCK:
-            _NET_CACHE = (display_text, is_wifi, ssid, signal)
+            _NET_CACHE = data
         # 等待 min(间隔, 下次唤醒)：改间隔（_set_sampling_interval）或退出
         # （_stop_network_worker）都会 set _NET_WAKE 提前打断这里的等待
         woken = _NET_WAKE.wait(_get_sampling_interval())
@@ -559,9 +749,10 @@ def _get_sampling_interval():
         return _NET_INTERVAL
 
 
-def _parse_network_data(data):
-    """将查询结果解析为 (display_text, is_wifi, ssid, signal)。"""
-    net_type = data.get("Type", "none")
+def _render_network_status(data, lang=None):
+    """把缓存的原始网络数据渲染为界面元组 (display_text, is_wifi, ssid, signal)，
+    文案按语言本地化。Type 为 None（尚未采到样本）显示“检测中…”。"""
+    net_type = data.get("Type")
     name = data.get("Name", "")
     signal = data.get("Signal", 0)
 
@@ -571,14 +762,17 @@ def _parse_network_data(data):
     if net_type == "other" and name:
         return name, False, name, 0
 
-    return "无网络连接", False, None, 0
+    if net_type is None:
+        return t("status.detecting", lang=lang), False, None, 0
+
+    return t("status.none", lang=lang), False, None, 0
 
 
-def get_network_status():
+def get_network_status(lang=None):
     """获取缓存的网络状态 (text, is_wifi, ssid, signal)。若采样线程未启动则启动。"""
     _ensure_sampler()
     with _NET_LOCK:
-        return _NET_CACHE
+        return _render_network_status(_NET_CACHE, lang=lang)
 
 
 def _stop_network_worker():
@@ -600,6 +794,7 @@ def load_config():
         "font_size": 9,
         "refresh_interval": 1,
         "auto_start": False,
+        "language": "zh-CN",  # 界面语言: "zh-CN" | "zh-TW" | "en"
         "wifi_categories": {},  # SSID → "green" | "red"，新 WiFi 默认 "red"
     }
     # 主配置损坏/缺失时回退读取 .bak（save_config 每次保存都会留一份上一代配置）
@@ -646,6 +841,10 @@ def load_config():
     defaults["auto_start"] = bool(defaults.get("auto_start"))
     if not isinstance(defaults.get("wifi_categories"), dict):
         defaults["wifi_categories"] = {}
+
+    # language ∈ {zh-CN, zh-TW, en}，损坏/缺省回退简体中文
+    if defaults.get("language") not in LANGUAGES:
+        defaults["language"] = "zh-CN"
 
     return defaults
 
@@ -838,7 +1037,7 @@ class _Tooltip:
             win.configure(bg=COLOR_BORDER)
             tk.Label(
                 win, text=text, justify=tk.LEFT,
-                font=("Microsoft YaHei UI", 9),
+                font=lang_font(9),
                 fg=COLOR_TEXT, bg=COLOR_INNER_BG,
                 padx=8, pady=4,
             ).pack()
@@ -966,6 +1165,8 @@ def _make_dot_icon(rgb):
 class NetworkOverlay:
     def __init__(self):
         self.config = load_config()
+        self.lang = self.config.get("language", "zh-CN")
+        set_active_lang(self.lang)
         # 启动时把配置里的刷新间隔同步给后台采样线程（否则菜单中改过后
         # 重启又回到默认 1 秒，后台仍然高频轮询）
         _set_sampling_interval(self.config["refresh_interval"])
@@ -979,7 +1180,7 @@ class NetworkOverlay:
         self._refresh_job = None  # 当前刷新定时器 id（防止定时器叠加）
         self._opacity_save_job = None  # 滚轮调透明度的防抖保存定时器 id
         self._first_run = self.config.get("x") is None  # 首次运行（无位置记录）
-        self._last_status = ("检测中...", False, None, 0)  # 最近一次网络状态
+        self._last_status = _render_network_status(_NET_CACHE, lang=self.lang)  # 最近一次网络状态
         self._click_through = False  # 锁定时选择性穿透标志
         self._wndproc_cb = None      # 子类化窗口过程回调引用（防 GC）
         self._old_wndproc = None     # 原窗口过程
@@ -999,7 +1200,7 @@ class NetworkOverlay:
         self.root.wm_attributes("-alpha", self.config["opacity"])
 
         self._text_font = tkfont.Font(
-            family="Microsoft YaHei UI",
+            family=lang_font_family(self.lang),
             size=self.config["font_size"], weight="bold")
         self._drag_data = {"x": 0, "y": 0, "dragging": False}
         self.network_text = ""
@@ -1060,7 +1261,7 @@ class NetworkOverlay:
         self.signal_canvas.pack(side=tk.LEFT, padx=(5, 1), pady=1)
 
         self.net_label = tk.Label(
-            self.inner_frame, text="检测中...",
+            self.inner_frame, text=t("status.detecting"),
             fg=COLOR_TEXT, bg=self.inner_bg,
             font=self._text_font,
             anchor="w", padx=4, pady=1,
@@ -1083,69 +1284,147 @@ class NetworkOverlay:
         self.close_btn.pack(side=tk.RIGHT, padx=(6, 2))
 
     def _build_context_menu(self):
-        menu_font = ("Microsoft YaHei UI", 9)
+        menu_font = lang_font(9)
         # 菜单变量：radiobutton/checkbutton 直接显示当前值，且与 config 双向同步
         self.opacity_var = tk.DoubleVar(value=self.config["opacity"])
         self.font_size_var = tk.IntVar(value=self.config["font_size"])
         self.refresh_var = tk.IntVar(value=self.config.get("refresh_interval", 1))
         self.auto_start_var = tk.BooleanVar(value=bool(self.config.get("auto_start")))
+        self.lang_var = tk.StringVar(value=self.config.get("language", "zh-CN"))
 
         self.context_menu = tk.Menu(self.root, tearoff=0, font=menu_font)
-        self.context_menu.add_command(label="🔓 切换锁定 / 解锁", command=self._toggle_lock)
+        self.context_menu.add_command(label=t("menu.toggleLock"), command=self._toggle_lock)
         self.context_menu.add_separator()
 
         opacity_menu = tk.Menu(self.context_menu, tearoff=0, font=menu_font)
-        for val, label in [(0.5, "50%"), (0.65, "65%"), (0.75, "75% (默认)"),
-                           (0.85, "85%"), (0.95, "95%")]:
+        for val in (0.5, 0.65, 0.75, 0.85, 0.95):
+            label = (t("menu.opacityDefault") if val == 0.75
+                     else f"{int(val * 100)}%")
             opacity_menu.add_radiobutton(
                 label=label, variable=self.opacity_var, value=val,
                 command=lambda v=val: self._set_opacity(v))
-        self.context_menu.add_cascade(label="🔅 透明度", menu=opacity_menu)
+        self.context_menu.add_cascade(label=t("menu.opacity"), menu=opacity_menu)
 
         font_menu = tk.Menu(self.context_menu, tearoff=0, font=menu_font)
         for size in [9, 10, 11, 12, 14, 16]:
             font_menu.add_radiobutton(
                 label=f"{size}px", variable=self.font_size_var, value=size,
                 command=lambda s=size: self._set_font_size(s))
-        self.context_menu.add_cascade(label="🔤 字号", menu=font_menu)
+        self.context_menu.add_cascade(label=t("menu.fontSize"), menu=font_menu)
 
         refresh_menu = tk.Menu(self.context_menu, tearoff=0, font=menu_font)
         for sec in [1, 2, 3, 5, 10]:
             refresh_menu.add_radiobutton(
-                label=f"{sec} 秒", variable=self.refresh_var, value=sec,
+                label=t("menu.refresh.sec", n=sec), variable=self.refresh_var, value=sec,
                 command=lambda s=sec: self._set_refresh_interval(s))
-        self.context_menu.add_cascade(label="⏱ 刷新间隔", menu=refresh_menu)
+        self.context_menu.add_cascade(label=t("menu.refreshInterval"), menu=refresh_menu)
 
         self.context_menu.add_separator()
-        self.context_menu.add_command(label="🔄 手动刷新", command=self._refresh_network)
-        self.context_menu.add_command(label="📋 管理 WiFi 分类", command=self._open_wifi_manager)
-        self.context_menu.add_command(label="📄 打开诊断日志", command=self._open_diag_log)
+        self.context_menu.add_command(label=t("menu.manualRefresh"), command=self._refresh_network)
+        self.context_menu.add_command(label=t("menu.manageWifi"), command=self._open_wifi_manager)
+        self.context_menu.add_command(label=t("menu.openLog"), command=self._open_diag_log)
         self.context_menu.add_checkbutton(
-            label="☑ 开机自动启动", variable=self.auto_start_var,
+            label=t("menu.autoStart"), variable=self.auto_start_var,
             command=self._toggle_auto_start)
+
+        # 语言选择（单选，切换立即生效并持久保存）
+        lang_menu = tk.Menu(self.context_menu, tearoff=0, font=menu_font)
+        for code in LANGUAGES:
+            lang_menu.add_radiobutton(
+                label=t(f"lang.{code}"), variable=self.lang_var, value=code,
+                command=lambda c=code: self._set_language(c))
+        self.context_menu.add_cascade(label=t("menu.language"), menu=lang_menu)
+
         self.context_menu.add_separator()
-        self.context_menu.add_command(label="📍 重置位置到右上角", command=self._reset_position)
+        self.context_menu.add_command(label=t("menu.resetPos"), command=self._reset_position)
         self.context_menu.add_separator()
-        self.context_menu.add_command(label="❌ 退出", command=self._quit)
+        self.context_menu.add_command(label=t("menu.quit"), command=self._quit)
 
         # ✕ 按钮的退出确认菜单（防止误触直接退出）
         self.confirm_menu = tk.Menu(self.root, tearoff=0, font=menu_font)
-        self.confirm_menu.add_command(label="✔ 确认退出", command=self._quit)
-        self.confirm_menu.add_command(label="✕ 取消", command=lambda: None)
+        self.confirm_menu.add_command(label=t("menu.confirmQuit"), command=self._quit)
+        self.confirm_menu.add_command(label=t("menu.cancel"), command=lambda: None)
 
         # 托盘右键专用菜单：“退出”放到最顶部 —— 悬浮窗一旦异常/穿透锁定，
         # 锁图标虽可点击解锁，但托盘仍是最可靠的退出入口，必须保证能一键关闭。
         self.tray_menu = tk.Menu(self.root, tearoff=0, font=menu_font)
-        self.tray_menu.add_command(label="❌ 退出 NetworkOverlay", command=self._quit)
+        self.tray_menu.add_command(label=t("menu.quitTray"), command=self._quit)
         self.tray_menu.add_separator()
-        self.tray_menu.add_command(label="🔓 切换锁定 / 解锁", command=self._toggle_lock)
-        self.tray_menu.add_command(label="📍 重置位置到右上角", command=self._reset_position)
+        self.tray_menu.add_command(label=t("menu.toggleLock"), command=self._toggle_lock)
+        self.tray_menu.add_command(label=t("menu.resetPos"), command=self._reset_position)
         self.tray_menu.add_separator()
-        self.tray_menu.add_command(label="☰ 完整设置菜单…", command=self._popup_full_menu)
+        self.tray_menu.add_command(label=t("menu.fullMenu"), command=self._popup_full_menu)
 
         # 全部菜单集合（含级联子菜单），用于“左键不落在菜单上就关闭”的命中判断
         self._all_menus = [self.context_menu, self.tray_menu, self.confirm_menu,
-                           opacity_menu, font_menu, refresh_menu]
+                           opacity_menu, font_menu, refresh_menu, lang_menu]
+
+    # ── 语言切换 ──────────────────────────────────
+    def _set_language(self, code):
+        """切换界面语言并持久保存；立即生效（无需重启）"""
+        if code not in LANGUAGES:
+            code = "zh-CN"
+        if self.config.get("language") == code:
+            return
+        self.config["language"] = code
+        save_config(self.config)
+        self.lang = code
+        set_active_lang(code)
+        self.lang_var.set(code)
+        self._apply_language()
+
+    def _apply_language(self):
+        """把当前语言应用到所有可见界面元素（菜单/字体/文本/托盘提示）"""
+        # 主文字字体
+        self._text_font = tkfont.Font(
+            family=lang_font_family(self.lang),
+            size=self.config["font_size"], weight="bold")
+        self.net_label.configure(font=self._text_font)
+        # 重建全部菜单（含语言级联菜单）
+        self._rebuild_context_menu()
+        # 强制按新语言重排网络文本（含“检测中…/无网络连接”等本地化文案）
+        self.network_text = None
+        self._refresh_network()
+        # WiFi 管理窗口仍打开时同步更新静态文案
+        if self._mgmt_window is not None:
+            self._update_mgmt_language()
+        self._update_tray_tip()
+
+    def _rebuild_context_menu(self):
+        """摧毁旧菜单并重建（用于语言切换后即时更新菜单文案）"""
+        for m in getattr(self, "_all_menus", ()):
+            try:
+                m.destroy()
+            except Exception:
+                pass
+        self._build_context_menu()
+
+    def _update_mgmt_language(self):
+        """语言切换后同步 WiFi 管理窗口中不可变区域的文案"""
+        win = self._mgmt_window
+        refs = getattr(win, "_mgmt_refs", None)
+        if refs is None:
+            return
+        try:
+            win.title(t("wifiMgr.title"))
+            refs["header"].configure(
+                text=t("wifiMgr.title"), font=lang_font(13, "bold"))
+            refs["hint"].configure(text=t("wifiMgr.hint"), font=lang_font(9))
+            cur_ssid = refs.get("cur_ssid")
+            refs["cur"].configure(
+                text=(t("wifiMgr.current", ssid=cur_ssid) if cur_ssid
+                      else t("wifiMgr.noWifi")),
+                font=lang_font(10))
+            refs["close"].configure(text=t("wifiMgr.close"), font=lang_font(10, "bold"))
+        except Exception:
+            _diag_log("更新管理窗口语言失败\n" + traceback.format_exc())
+        empty = getattr(win, "_mgmt_empty", None)
+        if empty is not None:
+            try:
+                if empty.winfo_exists():
+                    empty.configure(text=t("wifiMgr.empty"), font=lang_font(10))
+            except Exception:
+                pass
 
     # ── 事件绑定 ──────────────────────────────────
     def _bind_events(self):
@@ -1230,7 +1509,7 @@ class NetworkOverlay:
             nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
             nid.uCallbackMessage = WM_TRAYICON
             nid.hIcon = self._tray_icons["gray"]
-            nid.szTip = "网络状态悬浮窗"
+            nid.szTip = t("app.trayTip")
             # 托盘注册失败时不要还原窗口过程——它同时承担锁定穿透的命中测试。
             if not ctypes.windll.shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
                 self._tray_nid = None
@@ -1425,7 +1704,7 @@ class NetworkOverlay:
         try:
             if text is None:
                 text = self._last_status[0]
-            lock = "已锁定" if self.config["locked"] else "未锁定"
+            lock = t("tray.locked") if self.config["locked"] else t("tray.unlocked")
             nid.szTip = f"{text} · {lock}"[:120]
             nid.uFlags = NIF_TIP
             ctypes.windll.shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
@@ -1536,10 +1815,9 @@ class NetworkOverlay:
             win.configure(bg=COLOR_BORDER)
             tk.Label(
                 win,
-                text="左键拖动移动 · 右键打开菜单 · 滚轮调透明度\n"
-                     "点击 🔒 锁定后鼠标穿透，再次点击 🔒 即可解锁 / 弹出菜单",
+                text=t("firstRun.hint"),
                 justify=tk.LEFT,
-                font=("Microsoft YaHei UI", 9),
+                font=lang_font(9),
                 fg=COLOR_TEXT, bg=COLOR_INNER_BG,
                 padx=10, pady=6,
             ).pack()
@@ -1618,14 +1896,15 @@ class NetworkOverlay:
         """生成悬停提示内容（连接类型 / 信号 / 锁定状态 / 刷新间隔）"""
         text, is_wifi, ssid, signal = self._last_status
         if is_wifi:
-            detail = f"WiFi：{text} · 信号 {signal}%"
+            detail = t("tooltip.wifi", name=text, signal=signal)
         elif ssid:
-            detail = f"有线/其他：{text}"
+            detail = t("tooltip.other", name=text)
         else:
             detail = text
-        lock = "已锁定（其余穿透，点击 🔒 解锁）" if self.config["locked"] else "未锁定（点击 🔒 锁定）"
+        lock = (t("tooltip.locked") if self.config["locked"]
+                else t("tooltip.unlocked"))
         interval = self.config.get("refresh_interval", 1)
-        return f"{detail}\n{lock} · 每 {interval}s 刷新 · 滚轮调透明度"
+        return f"{detail}\n{lock} · {t('tooltip.refreshInfo', n=interval)}"
 
     # ── 功能 ─────────────────────────────────────
     def _open_diag_log(self):
@@ -1637,7 +1916,7 @@ class NetworkOverlay:
         except Exception as exc:
             _diag_log(f"打开诊断日志失败: {exc!r}")
             try:
-                user32.MessageBoxW(0, f"无法打开日志文件：\n{LOG_PATH}",
+                user32.MessageBoxW(0, t("log.openFail", path=LOG_PATH),
                                    APP_NAME, 0x40)
             except Exception:
                 pass
@@ -1692,7 +1971,7 @@ class NetworkOverlay:
         self.config["font_size"] = size
         self.font_size_var.set(size)
         self._text_font = tkfont.Font(
-            family="Microsoft YaHei UI", size=size, weight="bold")
+            family=lang_font_family(self.lang), size=size, weight="bold")
         self.net_label.configure(font=self._text_font)
         # 图标随字号缩放
         icon_w, icon_h = self._icon_dims()
@@ -1731,7 +2010,7 @@ class NetworkOverlay:
         if self._exiting:
             return
         try:
-            text, is_wifi, ssid, signal = get_network_status()
+            text, is_wifi, ssid, signal = get_network_status(self.lang)
             self._last_status = (text, is_wifi, ssid, signal)
             if text != self.network_text:
                 self.network_text = text
@@ -1781,7 +2060,7 @@ class NetworkOverlay:
 
         win = tk.Toplevel(self.root)
         self._mgmt_window = win
-        win.title("WiFi 分类管理")
+        win.title(t("wifiMgr.title"))
         win.configure(bg="#1a1a2e")
         win.resizable(True, True)
         win.minsize(320, 240)
@@ -1802,33 +2081,33 @@ class NetworkOverlay:
 
         # ── 标题 ──
         header = tk.Label(
-            win, text="WiFi 分类管理",
-            font=("Microsoft YaHei UI", 13, "bold"),
+            win, text=t("wifiMgr.title"),
+            font=lang_font(13, "bold"),
             fg="#e0e0e0", bg="#1a1a2e", pady=10,
         )
         header.pack(fill=tk.X)
 
         hint = tk.Label(
-            win, text="✔ = 绿色类　　☐ = 红色类（默认）",
-            font=("Microsoft YaHei UI", 9),
+            win, text=t("wifiMgr.hint"),
+            font=lang_font(9),
             fg="#888", bg="#1a1a2e", pady=4,
         )
         hint.pack(fill=tk.X)
 
         # ── 当前连接 ──
-        _, _, cur_ssid, _ = get_network_status()
+        _, _, cur_ssid, _ = get_network_status(self.lang)
         if cur_ssid:
             cur_label = tk.Label(
                 win,
-                text=f"当前连接：{cur_ssid}",
-                font=("Microsoft YaHei UI", 10),
+                text=t("wifiMgr.current", ssid=cur_ssid),
+                font=lang_font(10),
                 fg="#73c2fb", bg="#1a1a2e", pady=2,
             )
         else:
             cur_label = tk.Label(
                 win,
-                text="当前无 WiFi 连接",
-                font=("Microsoft YaHei UI", 10),
+                text=t("wifiMgr.noWifi"),
+                font=lang_font(10),
                 fg="#888", bg="#1a1a2e", pady=2,
             )
         cur_label.pack(fill=tk.X)
@@ -1891,12 +2170,13 @@ class NetworkOverlay:
             if not sorted_ssids:
                 empty_label = tk.Label(
                     list_frame,
-                    text="暂无连接记录\n连接 WiFi 后会自动出现在这里",
-                    font=("Microsoft YaHei UI", 10),
+                    text=t("wifiMgr.empty"),
+                    font=lang_font(10),
                     fg="#666", bg="#16213e", pady=20,
                     justify=tk.CENTER,
                 )
                 empty_label.pack(fill=tk.X)
+                win._mgmt_empty = empty_label
                 return
             for ssid in sorted_ssids:
                 is_green = categories.get(ssid) == "green"
@@ -1914,7 +2194,7 @@ class NetworkOverlay:
                     text=ssid,
                     variable=var,
                     command=lambda s=ssid: _toggle_ssid(s),
-                    font=("Microsoft YaHei UI", 10, "bold" if is_current else "normal"),
+                    font=lang_font(10, "bold" if is_current else "normal"),
                     fg="#73c2fb" if is_current else "#e0e0e0",
                     bg="#16213e",
                     selectcolor="#16213e",
@@ -1957,8 +2237,8 @@ class NetworkOverlay:
 
         close_btn = tk.Label(
             btn_frame,
-            text="关 闭",
-            font=("Microsoft YaHei UI", 10, "bold"),
+            text=t("wifiMgr.close"),
+            font=lang_font(10, "bold"),
             fg="#e0e0e0", bg="#0f3460",
             padx=20, pady=4, cursor="hand2",
             highlightthickness=1, highlightbackground="#3d5a80",
@@ -1967,6 +2247,11 @@ class NetworkOverlay:
         close_btn.bind("<Button-1>", lambda e: _on_mgmt_close())
         close_btn.bind("<Enter>", lambda e: close_btn.configure(bg="#1a5276"))
         close_btn.bind("<Leave>", lambda e: close_btn.configure(bg="#0f3460"))
+
+        # 记录不可变区域引用，语言切换时即时更新文案
+        win._mgmt_refs = {"header": header, "hint": hint, "cur": cur_label,
+                          "close": close_btn, "cur_ssid": cur_ssid}
+        win._mgmt_empty = None
 
         # 按 Escape / Return 关闭
         win.bind("<Escape>", lambda e: _on_mgmt_close())
@@ -2005,14 +2290,15 @@ class NetworkOverlay:
 
 # ── 入口 ──────────────────────────────────────────────
 if __name__ == "__main__":
+    # 先读取已保存的语言设置，保证单实例提示框文案与上次选择的界面语言一致
+    try:
+        set_active_lang(load_config().get("language", "zh-CN"))
+    except Exception:
+        pass
     # 单实例检测（Windows 命名互斥量为主，锁文件仅为提示信息兼容）
     if not acquire_lock():
         try:
-            user32.MessageBoxW(0,
-                               "网络悬浮窗已在运行中。\n"
-                               "请查看系统托盘区的悬浮窗图标（左键切换锁定，右键打开菜单）。\n"
-                               "如果在任务管理器中结束 NetworkOverlay 进程后仍无法启动，\n"
-                               "请删除程序目录下的 .overlay.lock 文件。",
+            user32.MessageBoxW(0, t("singleInstance.msg"),
                                APP_NAME, 0x40)
         except Exception:
             pass
