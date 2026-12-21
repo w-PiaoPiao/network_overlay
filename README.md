@@ -102,3 +102,11 @@ overlay_log.txt            # diagnostics (auto-generated, rotated at 512 KB)
 - **v1.4.0** — Multilingual UI: 简体中文 / 繁體中文 / English with instant language switching (menu → 「🌐 Language」), fonts follow the language, settings persisted in `overlay_config.json`.
 - **v1.3.0** — Robustness pack: atomic config saves with `.bak` fallback, diagnostic logs, monitor hot-plug auto-repositioning, debounced opacity saves.
 - **v1.2.x** — Tray-menu improvements; fixed the black-block rendering issue in lock mode; selective click-through (🔒 stays clickable).
+
+---
+
+## License
+
+This project is licensed under the [MITNC-1.0 (MIT + NO CLAUDE License)](LICENSE) — see [LICENSE](LICENSE).
+
+Copyright (c) 2026 w-PiaoPiao
