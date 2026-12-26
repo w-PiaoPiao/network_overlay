@@ -122,6 +122,6 @@
 许可证
 ======
 
-本项目采用 MITNC-1.0（MIT + NO CLAUDE License）发布，详见 LICENSE 文件。
+本项目采用 MITNC-1.1（MIT + No Capture License）发布，详见 LICENSE 文件。
 
 Copyright (c) 2026 w-PiaoPiao

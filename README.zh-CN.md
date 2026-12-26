@@ -107,6 +107,6 @@ overlay_log.txt            # 诊断日志（自动生成，超 512KB 轮换为 .
 
 ## 许可证
 
-本项目采用 [MITNC-1.0（MIT + NO CLAUDE License）](LICENSE) 发布，详见 [LICENSE](LICENSE)。
+本项目采用 [MITNC-1.1（MIT + No Capture License）](LICENSE) 发布，详见 [LICENSE](LICENSE)。
 
 Copyright (c) 2026 w-PiaoPiao

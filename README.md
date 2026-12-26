@@ -107,6 +107,6 @@ overlay_log.txt            # diagnostics (auto-generated, rotated at 512 KB)
 
 ## License
 
-This project is licensed under the [MITNC-1.0 (MIT + NO CLAUDE License)](LICENSE) — see [LICENSE](LICENSE).
+This project is licensed under the [MITNC-1.1 (MIT + No Capture License)](LICENSE) — see [LICENSE](LICENSE).
 
 Copyright (c) 2026 w-PiaoPiao
